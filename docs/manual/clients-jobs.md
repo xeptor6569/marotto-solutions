@@ -2,7 +2,7 @@
 
 ## Clients
 
-**Clients** holds everyone you work with, including prospects from the public quote form (marked as prospects with their request captured in notes). Quote submissions with a known email update the existing record instead of duplicating it.
+**Clients** holds everyone you work with, including prospects from the public quote form (marked as prospects with their request captured in notes). Quote submissions with a known email update the existing record instead of duplicating it. Use the checkboxes on the list (or Shift-click a range) to select multiple clients or prospects and delete them in bulk.
 
 ## Jobs
 
