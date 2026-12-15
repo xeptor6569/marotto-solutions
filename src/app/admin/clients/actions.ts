@@ -3,6 +3,7 @@
 import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { requireAdminAction } from '@/lib/require-admin-session';
+import { normalizeClientIds } from '@/lib/client-selection';
 
 export interface ClientFormData {
     name: string;
@@ -76,6 +77,28 @@ export async function deleteClient(id: string) {
     } catch (error) {
         console.error('Error deleting client:', error);
         return { success: false, error: 'Failed to delete client' };
+    }
+}
+
+export async function deleteClients(ids: string[]) {
+    const gate = await requireAdminAction();
+    if (!gate.ok) return { success: false as const, error: gate.error };
+
+    const uniqueIds = normalizeClientIds(ids);
+    if (uniqueIds.length === 0) {
+        return { success: false as const, error: 'No clients selected' };
+    }
+
+    try {
+        const result = await prisma.client.deleteMany({
+            where: { id: { in: uniqueIds } },
+        });
+        revalidatePath('/admin/clients');
+        revalidatePath('/admin');
+        return { success: true as const, count: result.count };
+    } catch (error) {
+        console.error('Error deleting clients:', error);
+        return { success: false as const, error: 'Failed to delete selected clients' };
     }
 }
 

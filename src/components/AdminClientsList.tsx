@@ -1,15 +1,22 @@
 'use client';
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Box, Button, Card, DropdownMenu, Flex, IconButton, Table, Text, TextField } from "@radix-ui/themes";
-import { Briefcase, Edit, Mail, MapPin, MoreHorizontal, Phone, Search, X } from "lucide-react";
+import { AlertDialog, Badge, Box, Button, Card, Checkbox, DropdownMenu, Flex, IconButton, Table, Text, TextField } from "@radix-ui/themes";
+import { Briefcase, Edit, Mail, MapPin, MoreHorizontal, Phone, Search, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import ClientForm from "@/app/admin/clients/ClientForm";
 import DeleteClientButton from "@/app/admin/clients/DeleteClientButton";
 import PromoteClientButton from "@/app/admin/clients/PromoteClientButton";
+import { deleteClients } from "@/app/admin/clients/actions";
 import EmptyState from "@/components/EmptyState";
 import FilterChips, { type FilterChipOption } from "@/components/FilterChips";
+import { useToast } from "@/components/ui/Toaster";
+import {
+    summarizeClientSelection,
+    toggleSelectionWithRange,
+    toggleVisibleSelection,
+} from "@/lib/client-selection";
 import { matchesSmartQuery } from "@/lib/smart-search";
 
 export type AdminClientRow = {
@@ -43,9 +50,15 @@ export default function AdminClientsList({
     initialClientId?: string;
 }) {
     const router = useRouter();
+    const toast = useToast();
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState<ClientFilter>("all");
     const [pinnedClientId, setPinnedClientId] = useState(initialClientId);
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+    const [confirmOpen, setConfirmOpen] = useState(false);
+    const [isPending, startTransition] = useTransition();
+    const lastToggledIdRef = useRef<string | null>(null);
+    const shiftKeyRef = useRef(false);
 
     const prospectCount = clients.filter((c) => c.isProspect).length;
     const filterOptions: FilterChipOption<ClientFilter>[] = prospectCount > 0
@@ -71,6 +84,64 @@ export default function AdminClientsList({
             return matchesQuery && matchesFilter;
         });
     }, [clients, query, filter, pinnedClientId]);
+
+    const visibleIds = useMemo(() => filtered.map((c) => c.id), [filtered]);
+
+    // Intersect with current `clients` so records deleted individually drop out automatically.
+    const selectedClients = useMemo(
+        () => clients.filter((c) => selectedIds.has(c.id)),
+        [clients, selectedIds],
+    );
+    const selectedIdSet = useMemo(
+        () => new Set(selectedClients.map((c) => c.id)),
+        [selectedClients],
+    );
+    const selectionSummary = useMemo(
+        () => summarizeClientSelection(selectedClients),
+        [selectedClients],
+    );
+
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIdSet.has(id));
+    const someVisibleSelected = visibleIds.some((id) => selectedIdSet.has(id));
+
+    const toggleRow = (id: string) => {
+        const useRange = shiftKeyRef.current;
+        shiftKeyRef.current = false;
+        setSelectedIds((prev) =>
+            toggleSelectionWithRange(prev, visibleIds, id, lastToggledIdRef.current, useRange),
+        );
+        lastToggledIdRef.current = id;
+    };
+
+    const toggleAllVisible = () => {
+        setSelectedIds((prev) => toggleVisibleSelection(prev, visibleIds));
+    };
+
+    const clearSelection = () => {
+        setSelectedIds(new Set());
+        lastToggledIdRef.current = null;
+    };
+
+    const handleBulkDelete = () => {
+        const ids = selectedClients.map((c) => c.id);
+        if (ids.length === 0) return;
+        const deletedLabel = selectionSummary.label;
+        startTransition(async () => {
+            const result = await deleteClients(ids);
+            if (result.success) {
+                setConfirmOpen(false);
+                clearSelection();
+                toast({ title: `Deleted ${deletedLabel}` });
+                router.refresh();
+            } else {
+                toast({
+                    title: "Could not delete selected records",
+                    description: result.error || "Please try again.",
+                    tone: "error",
+                });
+            }
+        });
+    };
 
     const filtersActive = query.trim() !== "" || filter !== "all" || pinnedClientId !== "";
     const clearPin = () => {
@@ -118,6 +189,67 @@ export default function AdminClientsList({
                 </Flex>
             ) : null}
 
+            {selectedClients.length > 0 ? (
+                <Card className="list-bulk-toolbar">
+                    <Flex align="center" justify="between" gap="3" wrap="wrap">
+                        <Text size="2" weight="bold">{selectionSummary.label} selected</Text>
+                        <Flex gap="2" wrap="wrap">
+                            <Button
+                                size="2"
+                                variant="solid"
+                                color="red"
+                                onClick={() => setConfirmOpen(true)}
+                                disabled={isPending}
+                            >
+                                <Trash2 size={14} /> Delete ({selectedClients.length})
+                            </Button>
+                            <Button size="2" variant="ghost" color="gray" onClick={clearSelection} disabled={isPending}>
+                                <X size={14} /> Clear
+                            </Button>
+                        </Flex>
+                    </Flex>
+                </Card>
+            ) : null}
+
+            <AlertDialog.Root
+                open={confirmOpen}
+                onOpenChange={(open) => {
+                    if (!isPending) setConfirmOpen(open);
+                }}
+            >
+                <AlertDialog.Content style={{ maxWidth: 460 }}>
+                    <AlertDialog.Title>Delete {selectionSummary.label}?</AlertDialog.Title>
+                    <AlertDialog.Description size="2">
+                        This action cannot be undone. Any linked jobs, contracts, or calendar events will be kept without a linked client.
+                    </AlertDialog.Description>
+                    {selectionSummary.previewNames.length > 0 ? (
+                        <Box mt="3" p="3" style={{ background: "var(--gray-a2)", borderRadius: "var(--radius-3)" }}>
+                            <Flex direction="column" gap="1">
+                                {selectionSummary.previewNames.map((name, idx) => (
+                                    <Text key={`${name}-${idx}`} size="2" truncate>{name}</Text>
+                                ))}
+                                {selectionSummary.overflowCount > 0 ? (
+                                    <Text size="1" color="gray">
+                                        and {selectionSummary.overflowCount} more
+                                    </Text>
+                                ) : null}
+                            </Flex>
+                        </Box>
+                    ) : null}
+
+                    <Flex gap="3" mt="4" justify="end">
+                        <AlertDialog.Cancel>
+                            <Button variant="soft" color="gray" disabled={isPending}>
+                                Cancel
+                            </Button>
+                        </AlertDialog.Cancel>
+                        <Button variant="solid" color="red" onClick={handleBulkDelete} loading={isPending} disabled={isPending}>
+                            Delete {selectionSummary.label}
+                        </Button>
+                    </Flex>
+                </AlertDialog.Content>
+            </AlertDialog.Root>
+
             {filtered.length === 0 ? (
                 <EmptyState
                     compact
@@ -131,21 +263,46 @@ export default function AdminClientsList({
             ) : (
                 <>
                     <div className="list-mobile">
+                        <Flex align="center" justify="between" gap="2" px="1">
+                            <Text
+                                as="label"
+                                size="2"
+                                color="gray"
+                                style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer" }}
+                            >
+                                <Checkbox
+                                    checked={allVisibleSelected ? true : (someVisibleSelected ? "indeterminate" : false)}
+                                    onCheckedChange={toggleAllVisible}
+                                    aria-label="Select all visible"
+                                />
+                                Select all ({filtered.length})
+                            </Text>
+                        </Flex>
                         {filtered.map((client) => (
                             <div key={client.id} className="list-row-card list-row-card--stacked">
                                 <Flex justify="between" align="start" gap="2">
-                                    <Box style={{ minWidth: 0 }}>
-                                        <Flex align="center" gap="2" wrap="wrap">
-                                            <Text size="3" weight="bold">{client.name}</Text>
-                                            {client.isProspect ? <Badge color="amber" variant="soft" radius="full">Prospect</Badge> : null}
-                                        </Flex>
-                                        {client.address ? (
-                                            <Text as="div" size="1" color="gray" truncate>{client.address.split("\n")[0]}</Text>
-                                        ) : null}
-                                        {client.notes ? (
-                                            <Text as="div" size="1" color="gray" mt="1" className="clamp-2">{client.notes}</Text>
-                                        ) : null}
-                                    </Box>
+                                    <Flex align="start" gap="3" style={{ minWidth: 0, flex: 1 }}>
+                                        <Box pt="1">
+                                            <Checkbox
+                                                checked={selectedIdSet.has(client.id)}
+                                                onClick={(e) => { shiftKeyRef.current = e.shiftKey; }}
+                                                onCheckedChange={() => toggleRow(client.id)}
+                                                aria-label={`Select ${client.name}`}
+                                            />
+                                        </Box>
+                                        <Box style={{ minWidth: 0, flex: 1 }}>
+                                            <Flex align="center" gap="2" wrap="wrap">
+                                                <Text size="3" weight="bold">{client.name}</Text>
+                                                {client.isProspect ? <Badge color="amber" variant="soft" radius="full">Prospect</Badge> : null}
+                                            </Flex>
+                                            {client.address ? (
+                                                <Text as="div" size="1" color="gray" truncate>{client.address.split("\n")[0]}</Text>
+                                            ) : null}
+                                            {client.notes ? (
+                                                <Text as="div" size="1" color="gray" mt="1" className="clamp-2">{client.notes}</Text>
+                                            ) : null}
+                                        </Box>
+                                    </Flex>
                                     <DropdownMenu.Root>
                                         <DropdownMenu.Trigger>
                                             <IconButton variant="ghost" color="gray" size="2" aria-label={`More actions for ${client.name}`}>
@@ -186,9 +343,16 @@ export default function AdminClientsList({
 
                     <Card className="list-desktop list-table-card">
                         <div className="list-table-scroll">
-                            <Table.Root style={{ minWidth: 760 }}>
+                            <Table.Root style={{ minWidth: 800 }}>
                                 <Table.Header>
                                     <Table.Row>
+                                        <Table.ColumnHeaderCell style={{ width: 40 }}>
+                                            <Checkbox
+                                                checked={allVisibleSelected ? true : (someVisibleSelected ? "indeterminate" : false)}
+                                                onCheckedChange={toggleAllVisible}
+                                                aria-label="Select all visible"
+                                            />
+                                        </Table.ColumnHeaderCell>
                                         <Table.ColumnHeaderCell>Name</Table.ColumnHeaderCell>
                                         <Table.ColumnHeaderCell>Contact</Table.ColumnHeaderCell>
                                         <Table.ColumnHeaderCell>Address</Table.ColumnHeaderCell>
@@ -199,6 +363,14 @@ export default function AdminClientsList({
                                 <Table.Body>
                                     {filtered.map((client) => (
                                         <Table.Row key={client.id} align="center">
+                                            <Table.Cell>
+                                                <Checkbox
+                                                    checked={selectedIdSet.has(client.id)}
+                                                    onClick={(e) => { shiftKeyRef.current = e.shiftKey; }}
+                                                    onCheckedChange={() => toggleRow(client.id)}
+                                                    aria-label={`Select ${client.name}`}
+                                                />
+                                            </Table.Cell>
                                             <Table.Cell>
                                                 <Flex align="center" gap="2" wrap="wrap">
                                                     <Text weight="bold">{client.name}</Text>

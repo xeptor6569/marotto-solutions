@@ -271,7 +271,7 @@
 .list-bulk-toolbar {
   position: sticky;
   top: calc(var(--admin-topbar-h, 56px) + 8px);
-  z-index: 10;
+  z-index: 20;
   box-shadow: 0 0 0 1px var(--accent-a7), 0 8px 24px -12px var(--black-a5);
 }
 
