@@ -14,6 +14,7 @@ describe('mergeAppConfig', () => {
         expect(config.branding?.density).toBe('default');
         expect(config.branding?.defaultAppearance).toBe('system');
         expect(config.publicSite?.enabled).toBe(true);
+        expect(config.publicSite?.sendQuoteConfirmationEmail).toBe(false);
         expect(config.publicSite?.services).toEqual([]);
         expect(config.webdavRootPath).toBe(DEFAULT_WEBDAV_ROOT_PATH);
         expect(config.billing?.paymentMethods.cash.enabled).toBe(true);
@@ -29,6 +30,7 @@ describe('mergeAppConfig', () => {
         expect(config.branding?.letterheadLine1).toBe('MAROTTO');
         expect(config.branding?.look).toBe('studio');
         expect(config.publicSite?.services?.length).toBeGreaterThan(0);
+        expect(config.publicSite?.sendQuoteConfirmationEmail).toBe(false);
         expect(config.webdavRootPath).toBe(LEGACY_WEBDAV_ROOT_PATH);
         // Existing operational settings survive the seed.
         expect(config.webdavUrl).toBe('https://cloud.example.com/dav');
@@ -55,5 +57,13 @@ describe('mergeAppConfig', () => {
             webdavRootPath: '/CustomRoot',
         });
         expect(config.webdavRootPath).toBe('/CustomRoot');
+    });
+
+    it('preserves explicit sendQuoteConfirmationEmail opt-in', () => {
+        const config = mergeAppConfig({
+            business: { name: 'Acme' },
+            publicSite: { enabled: true, sendQuoteConfirmationEmail: true },
+        });
+        expect(config.publicSite?.sendQuoteConfirmationEmail).toBe(true);
     });
 });

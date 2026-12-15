@@ -321,6 +321,8 @@ export interface PublicSiteHighlight {
 export interface PublicSiteConfig {
     /** When false, `/` renders a minimal branded card linking to sign-in. */
     enabled: boolean;
+    /** When true, quote-form submissions send an automated confirmation email to the submitter. Off by default to avoid bounce-backs from fake/spam addresses. */
+    sendQuoteConfirmationEmail?: boolean;
     heroHeading?: string;
     heroSubheading?: string;
     highlights?: PublicSiteHighlight[];

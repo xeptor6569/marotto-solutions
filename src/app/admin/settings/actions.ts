@@ -202,6 +202,7 @@ async function savePublicSiteSection(formData: FormData): Promise<SettingsAction
 
     const publicSite: PublicSiteConfig = {
         enabled: Boolean(parsed.enabled),
+        sendQuoteConfirmationEmail: Boolean(parsed.sendQuoteConfirmationEmail),
         heroHeading: String(parsed.heroHeading ?? '').trim().slice(0, 160),
         heroSubheading: String(parsed.heroSubheading ?? '').trim().slice(0, 300),
         seoTitle: String(parsed.seoTitle ?? '').trim().slice(0, 160),

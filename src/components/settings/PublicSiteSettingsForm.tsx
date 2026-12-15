@@ -14,6 +14,7 @@ import type {
 
 interface EditorState {
     enabled: boolean;
+    sendQuoteConfirmationEmail: boolean;
     heroHeading: string;
     heroSubheading: string;
     seoTitle: string;
@@ -90,6 +91,7 @@ export default function PublicSiteSettingsForm({ config }: { config: Partial<App
     const publicSite = config.publicSite;
     const [state, setState] = useState<EditorState>(() => ({
         enabled: publicSite?.enabled ?? true,
+        sendQuoteConfirmationEmail: Boolean(publicSite?.sendQuoteConfirmationEmail),
         heroHeading: publicSite?.heroHeading || '',
         heroSubheading: publicSite?.heroSubheading || '',
         seoTitle: publicSite?.seoTitle || '',
@@ -126,6 +128,22 @@ export default function PublicSiteSettingsForm({ config }: { config: Partial<App
                         checked={state.enabled}
                         onCheckedChange={(enabled) => patch({ enabled })}
                         aria-label="Enable public marketing site"
+                    />
+                </Flex>
+            </Card>
+
+            <Card variant="surface">
+                <Flex justify="between" align="center" gap="3">
+                    <Box>
+                        <Text as="div" size="2" weight="bold">Quote request confirmation emails</Text>
+                        <Text as="div" size="1" color="gray">
+                            Send an automatic confirmation email to visitors after they submit the quote form. Leave off to prevent bounce-backs from fake or spam submissions; you still receive admin notifications.
+                        </Text>
+                    </Box>
+                    <Switch
+                        checked={state.sendQuoteConfirmationEmail}
+                        onCheckedChange={(sendQuoteConfirmationEmail) => patch({ sendQuoteConfirmationEmail })}
+                        aria-label="Send quote request confirmation emails"
                     />
                 </Flex>
             </Card>
