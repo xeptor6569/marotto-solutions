@@ -1,6 +1,7 @@
 import { getAppEnv, type AppEnv } from './app-env';
 import { getAppConfig } from './config';
 import { isDatabaseConfigured, prisma } from './prisma';
+import { isTurnstileConfigured } from './quote-spam-guard';
 
 /**
  * Health and diagnostics, shared by the /api/health endpoint and the
@@ -47,6 +48,9 @@ export interface DeepHealth extends ShallowHealth {
     };
     cron: {
         secretConfigured: boolean;
+    };
+    spamProtection: {
+        turnstileConfigured: boolean;
     };
 }
 
@@ -139,6 +143,9 @@ export async function getDeepHealth(): Promise<DeepHealth> {
         },
         cron: {
             secretConfigured: Boolean(process.env.CRON_SECRET?.trim()),
+        },
+        spamProtection: {
+            turnstileConfigured: isTurnstileConfigured(),
         },
     };
 }

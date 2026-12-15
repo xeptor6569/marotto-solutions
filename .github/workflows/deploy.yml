@@ -72,6 +72,14 @@ jobs:
             if [ -n "${{ secrets.EMAIL_FROM }}" ]; then
               echo "EMAIL_FROM=${{ secrets.EMAIL_FROM }}"
             fi
+            if [ -n "${{ secrets.TURNSTILE_SITE_KEY }}" ]; then
+              echo "TURNSTILE_SITE_KEY=${{ secrets.TURNSTILE_SITE_KEY }}"
+            elif [ -n "${{ vars.TURNSTILE_SITE_KEY }}" ]; then
+              echo "TURNSTILE_SITE_KEY=${{ vars.TURNSTILE_SITE_KEY }}"
+            fi
+            if [ -n "${{ secrets.TURNSTILE_SECRET_KEY }}" ]; then
+              echo "TURNSTILE_SECRET_KEY=${{ secrets.TURNSTILE_SECRET_KEY }}"
+            fi
             if [ -n "${{ vars.NEXT_TELEMETRY_DISABLED }}" ]; then
               echo "NEXT_TELEMETRY_DISABLED=${{ vars.NEXT_TELEMETRY_DISABLED }}"
             fi

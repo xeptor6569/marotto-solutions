@@ -85,6 +85,7 @@ export function getDefaultBrandingConfig(): BrandingConfig {
 export function getDefaultPublicSiteConfig(): PublicSiteConfig {
     return {
         enabled: true,
+        quoteFormEnabled: true,
         sendQuoteConfirmationEmail: false,
         heroHeading: '',
         heroSubheading: '',

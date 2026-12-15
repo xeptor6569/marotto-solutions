@@ -14,6 +14,7 @@ describe('mergeAppConfig', () => {
         expect(config.branding?.density).toBe('default');
         expect(config.branding?.defaultAppearance).toBe('system');
         expect(config.publicSite?.enabled).toBe(true);
+        expect(config.publicSite?.quoteFormEnabled).toBe(true);
         expect(config.publicSite?.sendQuoteConfirmationEmail).toBe(false);
         expect(config.publicSite?.services).toEqual([]);
         expect(config.webdavRootPath).toBe(DEFAULT_WEBDAV_ROOT_PATH);
@@ -59,11 +60,12 @@ describe('mergeAppConfig', () => {
         expect(config.webdavRootPath).toBe('/CustomRoot');
     });
 
-    it('preserves explicit sendQuoteConfirmationEmail opt-in', () => {
+    it('preserves explicit sendQuoteConfirmationEmail opt-in and quoteFormEnabled pause', () => {
         const config = mergeAppConfig({
             business: { name: 'Acme' },
-            publicSite: { enabled: true, sendQuoteConfirmationEmail: true },
+            publicSite: { enabled: true, quoteFormEnabled: false, sendQuoteConfirmationEmail: true },
         });
+        expect(config.publicSite?.quoteFormEnabled).toBe(false);
         expect(config.publicSite?.sendQuoteConfirmationEmail).toBe(true);
     });
 });

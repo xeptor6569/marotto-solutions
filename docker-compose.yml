@@ -27,6 +27,8 @@ services:
       - CRON_SECRET=${CRON_SECRET}
       - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
       - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
+      - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
+      - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
       - SKIP_MIGRATIONS=${SKIP_MIGRATIONS:-0}
     # Only persist app data. Do NOT bind-mount ./public — on the self-hosted
     # Actions runner that path is the job workspace and can disappear after the

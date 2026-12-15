@@ -27,6 +27,7 @@ import { createJob, getJobById, getJobOptions } from '@/lib/jobs';
 import { DOC_LABEL, suggestDocumentTitle } from '@/lib/document-labels';
 import { setFlash } from '@/lib/flash-server';
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { isDatabaseConfigured } from '@/lib/prisma';
 import { buildServiceLabelMap, getMoneyFormat, getPublicSite } from '@/lib/branding';
@@ -37,6 +38,17 @@ import {
     sendQuoteRequestAdminEmail,
     sendQuoteRequestConfirmationEmail,
 } from '@/lib/quote-request-email';
+import {
+    checkQuoteRateLimit,
+    extractClientIp,
+    FORM_TOKEN_FIELD_NAME,
+    HONEYPOT_FIELD_NAME,
+    isTurnstileConfigured,
+    TURNSTILE_FIELD_NAME,
+    validateQuoteInput,
+    verifyQuoteFormToken,
+    verifyTurnstileToken,
+} from '@/lib/quote-spam-guard';
 import {
     parseFormStatus,
     resolveDocumentStatus,
@@ -652,6 +664,37 @@ export async function deleteAdminDocumentAction(input: {
 }
 
 export async function submitQuoteRequest(formData: FormData) {
+    const publicSite = await getPublicSite();
+    if (!publicSite.enabled || !publicSite.quoteFormEnabled) {
+        redirect('/?error=paused#quote');
+    }
+
+    // 1. Honeypot: silent drop so bots think the submission worked.
+    const honeypot = ((formData.get(HONEYPOT_FIELD_NAME) as string) || '').trim();
+    if (honeypot) {
+        console.warn('[quote-spam] blocked: honeypot');
+        redirect('/?submitted=true#quote');
+    }
+
+    // 2. Signed render-time token + minimum fill duration + single-use nonce.
+    const tokenResult = verifyQuoteFormToken(formData.get(FORM_TOKEN_FIELD_NAME) as string | null);
+    if (!tokenResult.ok) {
+        if (tokenResult.reason === 'expired') {
+            redirect('/?error=expired#quote');
+        }
+        console.warn(`[quote-spam] blocked: token_${tokenResult.reason}`);
+        redirect('/?submitted=true#quote');
+    }
+
+    // 3. Per-IP sliding-window rate limit.
+    const requestHeaders = await headers();
+    const clientIp = extractClientIp(requestHeaders);
+    const rateLimit = checkQuoteRateLimit(clientIp);
+    if (!rateLimit.allowed) {
+        console.warn(`[quote-spam] blocked: rate_limit_${rateLimit.reason} ip=${clientIp}`);
+        redirect('/?submitted=true#quote');
+    }
+
     const name = ((formData.get('name') as string) || '').trim();
     const email = ((formData.get('email') as string) || '').trim();
     const phone = ((formData.get('phone') as string) || '').trim();
@@ -659,12 +702,33 @@ export async function submitQuoteRequest(formData: FormData) {
     const details = ((formData.get('details') as string) || '').trim();
     const date = ((formData.get('date') as string) || '').trim();
 
-    if (!name || !email || !phone || !details) {
-        redirect('/?error=missing');
+    const input = { name, email, phone, service, details, date };
+
+    // 4. Input sanity & spam heuristics before any external API call or DB write.
+    const contentCheck = validateQuoteInput(input);
+    if (!contentCheck.ok) {
+        if (contentCheck.kind === 'missing') {
+            redirect('/?error=missing#quote');
+        }
+        if (contentCheck.kind === 'invalid') {
+            redirect('/?error=invalid#quote');
+        }
+        console.warn(`[quote-spam] blocked: ${contentCheck.reason}`);
+        redirect('/?submitted=true#quote');
     }
 
-    const input = { name, email, phone, service, details, date };
-    const publicSite = await getPublicSite();
+    // 5. Optional Cloudflare Turnstile verification (active when both keys are set).
+    if (isTurnstileConfigured()) {
+        const turnstileResult = await verifyTurnstileToken(
+            formData.get(TURNSTILE_FIELD_NAME) as string | null,
+            clientIp,
+        );
+        if (!turnstileResult.ok) {
+            console.warn(`[quote-spam] blocked: ${turnstileResult.reason} ip=${clientIp}`);
+            redirect('/?error=verification#quote');
+        }
+    }
+
     const serviceLabels = buildServiceLabelMap(publicSite);
 
     let clientId: string | undefined;
@@ -697,10 +761,10 @@ export async function submitQuoteRequest(formData: FormData) {
     }
 
     if (!clientId && isDatabaseConfigured()) {
-        redirect('/?error=save');
+        redirect('/?error=save#quote');
     }
 
-    redirect('/?submitted=true');
+    redirect('/?submitted=true#quote');
 }
 
 export async function updateWorkflowStatusAction(docId: string, workflowStatus: WorkflowStatus | undefined) {
