@@ -105,6 +105,7 @@ export function resolveBranding(
 
 export interface ResolvedPublicSite {
     enabled: boolean;
+    quoteFormEnabled: boolean;
     sendQuoteConfirmationEmail: boolean;
     heroHeading: string;
     heroSubheading: string;
@@ -123,6 +124,7 @@ export function resolvePublicSite(
     const heroHeading = publicSite?.heroHeading?.trim() || business.tagline || business.name;
     return {
         enabled: publicSite?.enabled ?? true,
+        quoteFormEnabled: publicSite?.quoteFormEnabled ?? true,
         sendQuoteConfirmationEmail: Boolean(publicSite?.sendQuoteConfirmationEmail),
         heroHeading,
         heroSubheading: publicSite?.heroSubheading?.trim() || '',

@@ -21,4 +21,8 @@ Emails need outgoing mail configured on the server — check **Tools → System*
 
 ## Tuning the form
 
-The service dropdown comes from your **service catalog** in **Settings → Public Site** — add, rename, or remove services there. Turn the public site off entirely if you don't want web requests; your homepage becomes a simple branded card with a sign-in link.
+The service dropdown comes from your **service catalog** in **Settings → Public Site** — add, rename, or remove services there. Turn off **Accept website quote requests** to temporarily pause online submissions while keeping your public site and phone number live, or turn the public site off entirely to replace your homepage with a minimal sign-in card.
+
+## Spam protection
+
+Every quote submission automatically passes through built-in checks (a hidden honeypot, a signed single-use form token with minimum fill-time enforcement, per-IP rate limiting, and basic content filtering). For stronger protection against targeted bots, set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` in `.env` ([configuration](../configuration.md#quote-form-spam-protection-cloudflare-turnstile)) to require Cloudflare Turnstile verification.

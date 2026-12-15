@@ -10,6 +10,7 @@ import {
     Globe,
     Mail,
     Server,
+    ShieldCheck,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -219,6 +220,20 @@ export default async function SystemPage() {
                     hint={!health.urls.nextauth
                         ? 'NEXTAUTH_URL must match the address you open the app on, or sign-in redirects will fail.'
                         : undefined}
+                />
+
+                <StatusCard
+                    icon={ShieldCheck}
+                    title="Quote Spam Guard"
+                    status={health.spamProtection.turnstileConfigured ? 'ok' : 'info'}
+                    statusLabel={health.spamProtection.turnstileConfigured ? 'Turnstile active' : 'built-in'}
+                    rows={[
+                        { label: 'Built-in checks', value: 'Token, honeypot, rate limit' },
+                        { label: 'Turnstile', value: health.spamProtection.turnstileConfigured ? 'Configured' : 'Not configured' },
+                    ]}
+                    hint={health.spamProtection.turnstileConfigured
+                        ? 'Cloudflare Turnstile verification is required on every public quote submission.'
+                        : 'Set TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY to add Cloudflare Turnstile verification.'}
                 />
 
                 <StatusCard

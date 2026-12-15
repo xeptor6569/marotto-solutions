@@ -14,6 +14,7 @@ import type {
 
 interface EditorState {
     enabled: boolean;
+    quoteFormEnabled: boolean;
     sendQuoteConfirmationEmail: boolean;
     heroHeading: string;
     heroSubheading: string;
@@ -91,6 +92,7 @@ export default function PublicSiteSettingsForm({ config }: { config: Partial<App
     const publicSite = config.publicSite;
     const [state, setState] = useState<EditorState>(() => ({
         enabled: publicSite?.enabled ?? true,
+        quoteFormEnabled: publicSite?.quoteFormEnabled ?? true,
         sendQuoteConfirmationEmail: Boolean(publicSite?.sendQuoteConfirmationEmail),
         heroHeading: publicSite?.heroHeading || '',
         heroSubheading: publicSite?.heroSubheading || '',
@@ -128,6 +130,22 @@ export default function PublicSiteSettingsForm({ config }: { config: Partial<App
                         checked={state.enabled}
                         onCheckedChange={(enabled) => patch({ enabled })}
                         aria-label="Enable public marketing site"
+                    />
+                </Flex>
+            </Card>
+
+            <Card variant="surface">
+                <Flex justify="between" align="center" gap="3">
+                    <Box>
+                        <Text as="div" size="2" weight="bold">Accept website quote requests</Text>
+                        <Text as="div" size="1" color="gray">
+                            Show the quote request form on your homepage. Turn off to pause online submissions (including direct bot requests) while keeping your site and phone number live.
+                        </Text>
+                    </Box>
+                    <Switch
+                        checked={state.quoteFormEnabled}
+                        onCheckedChange={(quoteFormEnabled) => patch({ quoteFormEnabled })}
+                        aria-label="Accept website quote requests"
                     />
                 </Flex>
             </Card>

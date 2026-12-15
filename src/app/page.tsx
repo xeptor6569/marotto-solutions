@@ -1,12 +1,16 @@
 import { Container, Heading, Text, Flex, Button, Card, Grid, Box, Section, Badge } from "@radix-ui/themes";
 import Link from 'next/link';
-import { ArrowRight, MapPin, Phone, Quote, LogIn } from "lucide-react";
+import { ArrowRight, Mail, MapPin, Phone, Quote, LogIn } from "lucide-react";
 import type { Metadata } from "next";
 import QuoteForm from "./components/QuoteForm";
 import PublicHeader from "./components/PublicHeader";
 import PublicFooter from "./components/PublicFooter";
 import { getBranding, getSiteUrl } from "@/lib/branding";
+import { createQuoteFormToken, getTurnstileSiteKey, isTurnstileConfigured } from "@/lib/quote-spam-guard";
 import { getSiteIcon } from "@/lib/site-icons";
+
+// Always render on demand so each visit gets a fresh signed quote-form token.
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
     const { publicSite, business } = await getBranding();
@@ -88,6 +92,25 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
     };
 
     const quoteServices = publicSite.services.map((s) => ({ value: s.formValue, label: s.shortTitle }));
+    const quoteFormToken = publicSite.quoteFormEnabled ? createQuoteFormToken() : '';
+    const turnstileSiteKey = isTurnstileConfigured() ? getTurnstileSiteKey() : null;
+
+    const quoteErrorMessage = (() => {
+        switch (error) {
+            case 'missing':
+                return 'Please fill in your name, email, phone number, and project details.';
+            case 'invalid':
+                return 'Please enter a valid email address and phone number.';
+            case 'expired':
+                return 'This form session expired. Please try submitting again.';
+            case 'verification':
+                return 'Verification failed. Please complete the check and try again.';
+            case 'paused':
+                return 'Online quote requests are temporarily paused. Please call or email us directly.';
+            default:
+                return 'We could not save your request. Please try again or email us directly.';
+        }
+    })();
 
     return (
         <Box>
@@ -239,7 +262,28 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
                             </Flex>
                         </Box>
                         <Box>
-                            {submitted ? (
+                            {!publicSite.quoteFormEnabled ? (
+                                <Card size="3">
+                                    <Flex direction="column" align="center" py="5" gap="3">
+                                        <Heading size="5">Contact Us Directly</Heading>
+                                        <Text align="center" color="gray">
+                                            Online quote requests are temporarily paused. Reach out by phone or email and we&apos;ll be glad to help.
+                                        </Text>
+                                        <Flex gap="3" wrap="wrap" justify="center" mt="1">
+                                            {business.phoneHref ? (
+                                                <Button size="3" asChild>
+                                                    <a href={business.phoneHref}><Phone size={16} /> Call {business.phoneDisplay}</a>
+                                                </Button>
+                                            ) : null}
+                                            {business.email ? (
+                                                <Button size="3" variant="soft" asChild>
+                                                    <a href={`mailto:${business.email}`}><Mail size={16} /> Email Us</a>
+                                                </Button>
+                                            ) : null}
+                                        </Flex>
+                                    </Flex>
+                                </Card>
+                            ) : submitted ? (
                                 <Card size="3" style={{ backgroundColor: 'var(--green-3)' }}>
                                     <Flex direction="column" align="center" py="5" gap="3">
                                         <Heading size="5" color="green">Request Received!</Heading>
@@ -253,18 +297,19 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
                                 <Card size="3" style={{ backgroundColor: 'var(--red-3)' }}>
                                     <Flex direction="column" align="center" py="5" gap="3">
                                         <Heading size="5" color="red">Something went wrong</Heading>
-                                        <Text align="center">
-                                            {error === 'missing'
-                                                ? 'Please fill in your name, email, phone number, and project details.'
-                                                : 'We could not save your request. Please try again or email us directly.'}
-                                        </Text>
+                                        <Text align="center">{quoteErrorMessage}</Text>
                                         <Button variant="outline" asChild>
                                             <Link href="/#quote">Try again</Link>
                                         </Button>
                                     </Flex>
                                 </Card>
                             ) : (
-                                <QuoteForm defaultService={service} services={quoteServices} />
+                                <QuoteForm
+                                    defaultService={service}
+                                    services={quoteServices}
+                                    formToken={quoteFormToken}
+                                    turnstileSiteKey={turnstileSiteKey}
+                                />
                             )}
                         </Box>
                     </Grid>

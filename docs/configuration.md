@@ -46,6 +46,15 @@ Without working SMTP the app still runs and password sign-in works; email featur
 | `STRIPE_SECRET_KEY` | optional | Enables **Pay with card** on shared invoices via Stripe Checkout. `sk_test_…` for testing, `sk_live_…` for real payments. |
 | `STRIPE_WEBHOOK_SECRET` | with Stripe | Signing secret (`whsec_…`) for the webhook that records payments. See [Deploying → Stripe](deployment.md#card-payments-with-stripe). |
 
+### Quote form spam protection (Cloudflare Turnstile)
+
+Built-in defenses (honeypot, signed render-time token with replay/speed checks, per-IP rate limiting, and content validation) are always active on the public quote form. Set both keys below to also require Cloudflare Turnstile verification:
+
+| Variable | Required | Description |
+|---|---|---|
+| `TURNSTILE_SITE_KEY` | optional | Public Turnstile site key from the Cloudflare dashboard. Read at runtime — no rebuild required. |
+| `TURNSTILE_SECRET_KEY` | with site key | Secret key used by the server to verify Turnstile tokens before saving a prospect or sending notifications. |
+
 ### Instance identity
 
 | Variable | Required | Description |
