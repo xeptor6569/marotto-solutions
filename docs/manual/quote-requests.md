@@ -8,7 +8,7 @@ When someone submits the form:
 
 1. They're saved as a **prospect** in **Clients** (requires a database), with the request in their notes. If the email matches an existing client, that record is updated instead of creating a duplicate.
 2. You get a **notification email** with the request details. It goes to `ADMIN_NOTIFICATION_EMAIL`, or the From address if that isn't set ([email settings](../configuration.md#email)).
-3. The visitor gets a **confirmation email** thanking them for the request.
+3. Optionally, the visitor gets a **confirmation email** thanking them for the request. This is off by default so fake or spam submissions don't trigger bounce-backs — turn on **Quote request confirmation emails** in **Settings → Public Site** to re-enable it.
 
 Emails need outgoing mail configured on the server — check **Tools → System** if they aren't arriving.
 

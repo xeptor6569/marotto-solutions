@@ -664,7 +664,8 @@ export async function submitQuoteRequest(formData: FormData) {
     }
 
     const input = { name, email, phone, service, details, date };
-    const serviceLabels = buildServiceLabelMap(await getPublicSite());
+    const publicSite = await getPublicSite();
+    const serviceLabels = buildServiceLabelMap(publicSite);
 
     let clientId: string | undefined;
     if (isDatabaseConfigured()) {
@@ -680,15 +681,18 @@ export async function submitQuoteRequest(formData: FormData) {
         console.error('submitQuoteRequest: DATABASE_URL not configured');
     }
 
-    // Notify admin and confirm to submitter (best-effort; don't block success UX)
+    // Notify admin, and optionally send a confirmation email to the submitter (off by default
+    // so fake/spam form submissions don't trigger outbound delivery failures).
     const [adminResult, confirmResult] = await Promise.all([
         sendQuoteRequestAdminEmail(input, clientId),
-        sendQuoteRequestConfirmationEmail(input),
+        publicSite.sendQuoteConfirmationEmail
+            ? sendQuoteRequestConfirmationEmail(input)
+            : Promise.resolve(null),
     ]);
     if (!adminResult.ok) {
         console.error('submitQuoteRequest: admin email failed', adminResult.error);
     }
-    if (!confirmResult.ok) {
+    if (confirmResult && !confirmResult.ok) {
         console.error('submitQuoteRequest: confirmation email failed', confirmResult.error);
     }
 

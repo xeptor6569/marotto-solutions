@@ -156,4 +156,11 @@ describe('resolvePublicSite', () => {
         }, business);
         expect(buildServiceLabelMap(publicSite)).toEqual({ plumbing: 'Plumbing', other: 'Other' });
     });
+
+    it('disables quote confirmation emails unless explicitly enabled', () => {
+        const business = resolveBusiness({ name: 'Acme' });
+        expect(resolvePublicSite(undefined, business).sendQuoteConfirmationEmail).toBe(false);
+        expect(resolvePublicSite({ enabled: true }, business).sendQuoteConfirmationEmail).toBe(false);
+        expect(resolvePublicSite({ enabled: true, sendQuoteConfirmationEmail: true }, business).sendQuoteConfirmationEmail).toBe(true);
+    });
 });
