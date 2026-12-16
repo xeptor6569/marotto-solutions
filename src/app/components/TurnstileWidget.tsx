@@ -9,6 +9,7 @@ interface TurnstileApi {
         container: HTMLElement,
         options: {
             sitekey: string;
+            action?: string;
             theme?: 'light' | 'dark' | 'auto';
             callback?: (token: string) => void;
             'expired-callback'?: () => void;
@@ -53,9 +54,11 @@ function loadTurnstileScript(): Promise<void> {
 
 export default function TurnstileWidget({
     siteKey,
+    action,
     onToken,
 }: {
     siteKey: string;
+    action?: string;
     onToken: (token: string) => void;
 }) {
     const containerRef = useRef<HTMLDivElement | null>(null);
@@ -74,6 +77,7 @@ export default function TurnstileWidget({
                 if (cancelled || !containerRef.current || !window.turnstile) return;
                 widgetId = window.turnstile.render(containerRef.current, {
                     sitekey: siteKey,
+                    action,
                     theme: 'auto',
                     callback: (token) => onTokenRef.current(token),
                     'expired-callback': () => onTokenRef.current(''),
@@ -94,7 +98,7 @@ export default function TurnstileWidget({
                 }
             }
         };
-    }, [siteKey]);
+    }, [siteKey, action]);
 
     return <div ref={containerRef} />;
 }

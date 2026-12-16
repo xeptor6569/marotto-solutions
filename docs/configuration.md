@@ -53,7 +53,8 @@ Built-in defenses (honeypot, signed render-time token with replay/speed checks, 
 | Variable | Required | Description |
 |---|---|---|
 | `TURNSTILE_SITE_KEY` | optional | Public Turnstile site key from the Cloudflare dashboard. Read at runtime — no rebuild required. |
-| `TURNSTILE_SECRET_KEY` | with site key | Secret key used by the server to verify Turnstile tokens before saving a prospect or sending notifications. |
+| `TURNSTILE_SECRET_KEY` | with site key | Secret key used by the server to verify Turnstile tokens (`TURNSTILE_SECRET` is also accepted as an alias) before saving a prospect or sending notifications. |
+| `TURNSTILE_HOSTNAMES` | optional | Comma-separated allowlist of expected frontend hostnames for Turnstile verification. When unset, derived automatically from `NEXT_PUBLIC_SITE_URL` and `NEXTAUTH_URL` (`localhost` / `127.0.0.1` are always excluded in production). |
 
 ### Instance identity
 

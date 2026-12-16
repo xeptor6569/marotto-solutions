@@ -142,6 +142,11 @@ jobs:
             fi
             if [ -n "${{ secrets.TURNSTILE_SECRET_KEY }}" ]; then
               echo "TURNSTILE_SECRET_KEY=${{ secrets.TURNSTILE_SECRET_KEY }}"
+            elif [ -n "${{ secrets.TURNSTILE_SECRET }}" ]; then
+              echo "TURNSTILE_SECRET_KEY=${{ secrets.TURNSTILE_SECRET }}"
+            fi
+            if [ -n "${{ vars.TURNSTILE_HOSTNAMES }}" ]; then
+              echo "TURNSTILE_HOSTNAMES=${{ vars.TURNSTILE_HOSTNAMES }}"
             fi
             if [ -n "${{ vars.NEXT_TELEMETRY_DISABLED }}" ]; then
               echo "NEXT_TELEMETRY_DISABLED=${{ vars.NEXT_TELEMETRY_DISABLED }}"
