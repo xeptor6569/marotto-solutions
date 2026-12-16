@@ -8,6 +8,9 @@ import {
     RATE_LIMIT_BURST_MAX,
     RATE_LIMIT_BURST_WINDOW_MS,
     RATE_LIMIT_DAILY_MAX,
+    resolveExpectedTurnstileHostnames,
+    TURNSTILE_MAX_TOKEN_LENGTH,
+    TURNSTILE_QUOTE_ACTION,
     validateQuoteInput,
     verifyQuoteFormToken,
     verifyTurnstileToken,
@@ -171,32 +174,107 @@ describe('validateQuoteInput', () => {
     });
 });
 
+describe('resolveExpectedTurnstileHostnames', () => {
+    it('derives apex and www hostnames from NEXTAUTH_URL in production', () => {
+        const hosts = resolveExpectedTurnstileHostnames({
+            configuredHostnames: '',
+            siteUrl: '',
+            nextAuthUrl: 'https://marottosolutions.com',
+            isProduction: true,
+        });
+        expect(Array.from(hosts).sort()).toEqual(['marottosolutions.com', 'www.marottosolutions.com']);
+    });
+
+    it('excludes localhost and 127.0.0.1 in production even when listed', () => {
+        const hosts = resolveExpectedTurnstileHostnames({
+            configuredHostnames: 'marottosolutions.com, localhost, 127.0.0.1',
+            isProduction: true,
+        });
+        expect(Array.from(hosts)).toEqual(['marottosolutions.com']);
+    });
+
+    it('allows localhost in non-production environments', () => {
+        const hosts = resolveExpectedTurnstileHostnames({
+            configuredHostnames: '',
+            siteUrl: '',
+            nextAuthUrl: 'http://localhost:3081',
+            isProduction: false,
+        });
+        expect(Array.from(hosts)).toEqual(['localhost']);
+    });
+});
+
 describe('verifyTurnstileToken', () => {
-    it('succeeds when Cloudflare returns success: true', async () => {
+    const allowedHosts = new Set(['marottosolutions.com', 'www.marottosolutions.com']);
+
+    it('succeeds when Cloudflare returns success, matching action, and approved hostname', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ success: true }),
+            json: async () => ({
+                success: true,
+                action: TURNSTILE_QUOTE_ACTION,
+                hostname: 'marottosolutions.com',
+            }),
         });
         const result = await verifyTurnstileToken('valid-token', '203.0.113.10', {
             secret: 'secret-key',
+            expectedHostnames: allowedHosts,
             fetchImpl: fetchMock as unknown as typeof fetch,
         });
         expect(result).toEqual({ ok: true });
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it('fails when token is missing or Cloudflare rejects it', async () => {
+    it('rejects action mismatches and unapproved hostnames', async () => {
+        const wrongActionFetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                success: true,
+                action: 'login',
+                hostname: 'marottosolutions.com',
+            }),
+        });
+        expect(await verifyTurnstileToken('valid-token', '203.0.113.10', {
+            secret: 'secret-key',
+            expectedHostnames: allowedHosts,
+            fetchImpl: wrongActionFetch as unknown as typeof fetch,
+        })).toEqual({ ok: false, reason: 'turnstile_action_mismatch' });
+
+        const wrongHostFetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                success: true,
+                action: TURNSTILE_QUOTE_ACTION,
+                hostname: 'evil.example',
+            }),
+        });
+        expect(await verifyTurnstileToken('valid-token', '203.0.113.10', {
+            secret: 'secret-key',
+            expectedHostnames: allowedHosts,
+            fetchImpl: wrongHostFetch as unknown as typeof fetch,
+        })).toEqual({ ok: false, reason: 'turnstile_hostname_mismatch' });
+    });
+
+    it('rejects missing, oversized, or Cloudflare-rejected tokens', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             json: async () => ({ success: false, 'error-codes': ['invalid-input-response'] }),
         });
         expect(await verifyTurnstileToken('', '203.0.113.10', {
             secret: 'secret-key',
+            expectedHostnames: allowedHosts,
             fetchImpl: fetchMock as unknown as typeof fetch,
         })).toEqual({ ok: false, reason: 'missing_turnstile_token' });
 
+        expect(await verifyTurnstileToken('x'.repeat(TURNSTILE_MAX_TOKEN_LENGTH + 1), '203.0.113.10', {
+            secret: 'secret-key',
+            expectedHostnames: allowedHosts,
+            fetchImpl: fetchMock as unknown as typeof fetch,
+        })).toEqual({ ok: false, reason: 'turnstile_token_too_long' });
+
         expect(await verifyTurnstileToken('bad-token', '203.0.113.10', {
             secret: 'secret-key',
+            expectedHostnames: allowedHosts,
             fetchImpl: fetchMock as unknown as typeof fetch,
         })).toEqual({ ok: false, reason: 'turnstile_invalid-input-response' });
     });

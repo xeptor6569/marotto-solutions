@@ -1,12 +1,19 @@
 import crypto from 'crypto';
+import { isProductionEnvironment } from './app-env';
 import type { QuoteRequestInput } from './quote-intake';
 import {
     FORM_TOKEN_FIELD_NAME,
     HONEYPOT_FIELD_NAME,
     TURNSTILE_FIELD_NAME,
+    TURNSTILE_QUOTE_ACTION,
 } from './quote-form-fields';
 
-export { FORM_TOKEN_FIELD_NAME, HONEYPOT_FIELD_NAME, TURNSTILE_FIELD_NAME };
+export {
+    FORM_TOKEN_FIELD_NAME,
+    HONEYPOT_FIELD_NAME,
+    TURNSTILE_FIELD_NAME,
+    TURNSTILE_QUOTE_ACTION,
+};
 
 export const MIN_SUBMIT_ELAPSED_MS = 2_500;
 export const MAX_TOKEN_AGE_MS = 6 * 60 * 60 * 1000;
@@ -252,17 +259,85 @@ export function validateQuoteInput(input: QuoteRequestInput): QuoteContentValida
 
 // ─── Optional Cloudflare Turnstile ───────────────────────────────────
 
+export const TURNSTILE_MAX_TOKEN_LENGTH = 2048;
+
 export function getTurnstileSiteKey(): string | null {
     return process.env.TURNSTILE_SITE_KEY?.trim() || null;
 }
 
 export function getTurnstileSecretKey(): string | null {
-    return process.env.TURNSTILE_SECRET_KEY?.trim() || null;
+    return (process.env.TURNSTILE_SECRET_KEY || process.env.TURNSTILE_SECRET)?.trim() || null;
 }
 
 /** Active only when both site and secret keys are configured. */
 export function isTurnstileConfigured(): boolean {
     return Boolean(getTurnstileSiteKey() && getTurnstileSecretKey());
+}
+
+function extractHostname(rawUrl: string | undefined): string | null {
+    const trimmed = rawUrl?.trim();
+    if (!trimmed) return null;
+    try {
+        const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+        return new URL(withScheme).hostname.toLowerCase() || null;
+    } catch {
+        return null;
+    }
+}
+
+function isLocalHostname(hostname: string): boolean {
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+}
+
+/**
+ * Resolve allowed frontend hostnames for Turnstile siteverify.
+ *
+ * Uses explicit `TURNSTILE_HOSTNAMES` (comma-separated) when configured,
+ * otherwise derives hostnames from `NEXT_PUBLIC_SITE_URL` and `NEXTAUTH_URL`
+ * (including apex + `www.` for public domains). Local hostnames are always
+ * excluded in production.
+ */
+export function resolveExpectedTurnstileHostnames(options: {
+    configuredHostnames?: string;
+    siteUrl?: string;
+    nextAuthUrl?: string;
+    isProduction?: boolean;
+} = {}): Set<string> {
+    const isProduction = options.isProduction ?? isProductionEnvironment();
+    const rawList = options.configuredHostnames ?? process.env.TURNSTILE_HOSTNAMES ?? '';
+    const hosts = new Set<string>();
+
+    const explicit = rawList
+        .split(',')
+        .map((h) => extractHostname(h))
+        .filter((h): h is string => Boolean(h));
+
+    if (explicit.length > 0) {
+        for (const host of explicit) {
+            if (isProduction && isLocalHostname(host)) continue;
+            hosts.add(host);
+        }
+        return hosts;
+    }
+
+    const derived = [
+        extractHostname(options.siteUrl ?? process.env.NEXT_PUBLIC_SITE_URL),
+        extractHostname(options.nextAuthUrl ?? process.env.NEXTAUTH_URL),
+    ].filter((h): h is string => Boolean(h));
+
+    for (const host of derived) {
+        if (isProduction && isLocalHostname(host)) continue;
+        hosts.add(host);
+        if (!isLocalHostname(host)) {
+            if (host.startsWith('www.')) {
+                hosts.add(host.slice(4));
+            } else if (host.split('.').length === 2) {
+                hosts.add(`www.${host}`);
+            }
+        }
+    }
+
+    return hosts;
 }
 
 export type TurnstileVerifyResult =
@@ -274,6 +349,8 @@ export async function verifyTurnstileToken(
     remoteIp?: string,
     options: {
         secret?: string;
+        expectedAction?: string;
+        expectedHostnames?: ReadonlySet<string>;
         fetchImpl?: typeof fetch;
     } = {},
 ): Promise<TurnstileVerifyResult> {
@@ -287,6 +364,14 @@ export async function verifyTurnstileToken(
     if (!token) {
         return { ok: false, reason: 'missing_turnstile_token' };
     }
+    if (token.length > TURNSTILE_MAX_TOKEN_LENGTH) {
+        return { ok: false, reason: 'turnstile_token_too_long' };
+    }
+
+    const expectedHostnames = options.expectedHostnames ?? resolveExpectedTurnstileHostnames();
+    if (expectedHostnames.size === 0) {
+        return { ok: false, reason: 'turnstile_no_expected_hostnames' };
+    }
 
     const body = new URLSearchParams({ secret, response: token });
     if (remoteIp && remoteIp !== 'unknown') {
@@ -299,17 +384,33 @@ export async function verifyTurnstileToken(
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body,
-            signal: AbortSignal.timeout(5_000),
+            signal: AbortSignal.timeout(10_000),
         });
         if (!res.ok) {
             return { ok: false, reason: `turnstile_http_${res.status}` };
         }
-        const data = (await res.json()) as { success?: boolean; 'error-codes'?: string[] };
-        if (data?.success === true) {
-            return { ok: true };
+        const data = (await res.json()) as {
+            success?: boolean;
+            action?: string;
+            hostname?: string;
+            'error-codes'?: string[];
+        };
+        if (data?.success !== true) {
+            const codes = Array.isArray(data?.['error-codes']) ? data['error-codes'].join(',') : 'rejected';
+            return { ok: false, reason: `turnstile_${codes}` };
         }
-        const codes = Array.isArray(data?.['error-codes']) ? data['error-codes'].join(',') : 'rejected';
-        return { ok: false, reason: `turnstile_${codes}` };
+
+        const expectedAction = options.expectedAction ?? TURNSTILE_QUOTE_ACTION;
+        if (expectedAction && data.action !== expectedAction) {
+            return { ok: false, reason: 'turnstile_action_mismatch' };
+        }
+
+        const returnedHostname = typeof data.hostname === 'string' ? data.hostname.trim().toLowerCase() : '';
+        if (!returnedHostname || !expectedHostnames.has(returnedHostname)) {
+            return { ok: false, reason: 'turnstile_hostname_mismatch' };
+        }
+
+        return { ok: true };
     } catch (error) {
         console.error('verifyTurnstileToken', error);
         return { ok: false, reason: 'turnstile_network_error' };

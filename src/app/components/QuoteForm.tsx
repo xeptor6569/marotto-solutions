@@ -9,6 +9,7 @@ import {
     FORM_TOKEN_FIELD_NAME,
     HONEYPOT_FIELD_NAME,
     TURNSTILE_FIELD_NAME,
+    TURNSTILE_QUOTE_ACTION,
 } from "@/lib/quote-form-fields";
 
 export interface QuoteServiceOption {
@@ -129,7 +130,11 @@ export default function QuoteForm({
                     </Flex>
 
                     {turnstileSiteKey ? (
-                        <TurnstileWidget siteKey={turnstileSiteKey} onToken={setTurnstileToken} />
+                        <TurnstileWidget
+                            siteKey={turnstileSiteKey}
+                            action={TURNSTILE_QUOTE_ACTION}
+                            onToken={setTurnstileToken}
+                        />
                     ) : null}
 
                     <SubmitButton awaitingVerification={requiresTurnstile && !turnstileToken} />
